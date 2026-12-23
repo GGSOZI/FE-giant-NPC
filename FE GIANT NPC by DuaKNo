@@ -1,0 +1,933 @@
+task.spawn(function()
+    local sg = game:GetService("StarterGui")
+    local plrs = game:GetService("Players")
+    local function notify(info)
+        for _ = 1, 10 do
+            if pcall(sg.SetCore, sg, "SendNotification", info) then return end
+            task.wait(0.5)
+        end
+    end
+    local icon = ""
+    pcall(function()
+        local id = plrs:GetUserIdFromNameAsync("DuaKNo")
+        icon = plrs:GetUserThumbnailAsync(id, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+    end)
+    notify({ Title = "FE Giant NPC", Text = "By DuaKNo", Duration = 4 })
+    notify({ Title = "Follow me on Instagram", Text = "me_duakno", Icon = icon, Duration = 4 })
+end)
+
+local DATA = [==[{"range":15,"npcs":[{"items":[{"id":126787546013073,"rel":[-1.8001632690429688,-6.9974870681762699,0,1,-3.526340819348661e-8,1.1095473695377223e-7,3.5263425957055009e-8,1.0000004768371583,5.354383958433573e-8,-5.291373028626367e-8,-5.3543818268053658e-8,1.0000001192092896],"key":"rbxassetid://98823003730291|rbxassetid://82823211887130","part":"L Leg"},{"id":118799338103138,"rel":[0,0,0,1,-3.526341885162765e-8,1.1095473695377223e-7,3.5263425957055009e-8,1.0000004768371583,5.354383603162205e-8,-5.291373028626367e-8,-5.354382892619469e-8,1.0000001192092896],"key":"rbxassetid://93262581544348|http://www.roblox.com/asset/?id=83269599235494","part":"Torso"},{"id":126787546013073,"rel":[-5.258548736572266,0.000003814697265625,-9.5367431640625e-7,1,-3.526342240434133e-8,1.1095473695377223e-7,3.5263425957055009e-8,1.0000004768371583,5.3543818268053658e-8,-5.291373028626367e-8,-5.3543850242476768e-8,1.0000001192092896],"key":"rbxassetid://98823003730291|rbxassetid://82823211887130","part":"L Arm"},{"id":126787546013073,"rel":[5.2585601806640629,0,-0.00000667572021484375,1,-3.526341529891397e-8,1.1095473695377223e-7,3.5263425957055009e-8,1.0000004768371583,5.3543818268053658e-8,-5.291373028626367e-8,-5.354383958433573e-8,1.0000001192092896],"key":"rbxassetid://98823003730291|rbxassetid://82823211887130","part":"R Arm"},{"id":126787546013073,"rel":[1.721954345703125,-6.9974870681762699,-0.00000286102294921875,1,-3.526341174620029e-8,1.1095473695377223e-7,3.5263425957055009e-8,1.0000004768371583,5.354384313704941e-8,-5.291373028626367e-8,-5.3543818268053658e-8,1.0000001192092896],"key":"rbxassetid://98823003730291|rbxassetid://82823211887130","part":"R Leg"},{"id":83913294413157,"rel":[0.00000762939453125,5.346663475036621,0,-0.99998539686203,-3.5263401088059257e-8,0.005156678147614002,-3.553936522848744e-8,1.0000076293945313,-5.336153918733544e-8,-0.005157980602234602,-5.354398169288288e-8,-0.9999876618385315],"key":"rbxassetid://106704201547840|rbxassetid://86229503818565","part":"Torso"}]}]}]==]
+local Core = (function()
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local me = Players.LocalPlayer
+local Core = {}
+local DEFAULT = { idle = 180435571, walk = 180426354, jump = 125750702 }
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Exclude
+params.RespectCanCollide = true
+
+local function resolve(id)
+    local ok, objects = pcall(function()
+        return game:GetObjects("rbxassetid://" .. id)
+    end)
+    if ok and objects and objects[1] then
+        local first = objects[1]
+        local anim = first:IsA("Animation") and first or first:FindFirstChildWhichIsA("Animation", true)
+        if anim then
+            return anim.AnimationId
+        end
+    end
+    return "rbxassetid://" .. id
+end
+
+-- invisible local R6 skeleton: Roblox plays any R6 animation on it and we copy the joints
+local function skeleton()
+    local model = Instance.new("Model")
+    model.Name = "DuaKNoSkeleton"
+    local function part(name, size)
+        local p = Instance.new("Part")
+        p.Name, p.Size, p.Transparency = name, size, 1
+        p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
+        p.Parent = model
+        return p
+    end
+    local hrp = part("HumanoidRootPart", Vector3.new(2, 2, 1))
+    hrp.Anchored = true
+    local torso = part("Torso", Vector3.new(2, 2, 1))
+    local motors = {}
+    local function joint(key, name, p0, p1, c0, c1)
+        local m = Instance.new("Motor6D")
+        m.Name, m.Part0, m.Part1, m.C0, m.C1 = name, p0, p1, c0, c1
+        m.Parent = p0
+        motors[key] = m
+    end
+    local flat = CFrame.new(0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0)
+    local r, l = CFrame.Angles(0, math.pi / 2, 0), CFrame.Angles(0, -math.pi / 2, 0)
+    joint("Torso", "RootJoint", hrp, torso, flat, flat)
+    joint("Head", "Neck", torso, part("Head", Vector3.new(2, 1, 1)), CFrame.new(0, 1, 0) * flat, CFrame.new(0, -0.5, 0) * flat)
+    joint("R Arm", "Right Shoulder", torso, part("Right Arm", Vector3.new(1, 2, 1)), CFrame.new(1, 0.5, 0) * r, CFrame.new(-0.5, 0.5, 0) * r)
+    joint("L Arm", "Left Shoulder", torso, part("Left Arm", Vector3.new(1, 2, 1)), CFrame.new(-1, 0.5, 0) * l, CFrame.new(0.5, 0.5, 0) * l)
+    joint("R Leg", "Right Hip", torso, part("Right Leg", Vector3.new(1, 2, 1)), CFrame.new(1, -1, 0) * r, CFrame.new(0.5, 1, 0) * r)
+    joint("L Leg", "Left Hip", torso, part("Left Leg", Vector3.new(1, 2, 1)), CFrame.new(-1, -1, 0) * l, CFrame.new(-0.5, 1, 0) * l)
+    local controller = Instance.new("AnimationController")
+    controller.Parent = model
+    local animator = Instance.new("Animator")
+    animator.Parent = controller
+    model.PrimaryPart = hrp
+    model.Parent = workspace
+    return model, hrp, motors, animator
+end
+
+local function halfHeight(cf, size)
+    return (math.abs(cf.RightVector.Y) * size.X + math.abs(cf.UpVector.Y) * size.Y + math.abs(cf.LookVector.Y) * size.Z) / 2
+end
+
+-- list = { { part = "R Arm", cf = CFrame, size = Vector3 } }, fills entry.rel
+function Core.capture(npc, list)
+    local sum, count = {}, {}
+    for _, e in ipairs(list) do
+        sum[e.part] = (sum[e.part] or Vector3.zero) + e.cf.Position
+        count[e.part] = (count[e.part] or 0) + 1
+    end
+    local function avg(p)
+        return count[p] and sum[p] / count[p] or nil
+    end
+    local center = avg("Torso") or (npc.root and npc.root.Position) or list[1].cf.Position
+    local right = Vector3.zero
+    for _, pair in ipairs({ { "R Arm", "L Arm" }, { "R Leg", "L Leg" } }) do
+        local a, b = avg(pair[1]), avg(pair[2])
+        if a and b then
+            right += Vector3.new(a.X - b.X, 0, a.Z - b.Z)
+        end
+    end
+    local look = right.Magnitude > 0.05 and Vector3.yAxis:Cross(right.Unit) or (npc.root and npc.root.LookVector) or Vector3.new(0, 0, -1)
+    npc.root = CFrame.lookAt(center, center + look)
+    local total, num, top, bottom = {}, {}, {}, {}
+    local low
+    for _, e in ipairs(list) do
+        e.rel = npc.root:ToObjectSpace(e.cf)
+        local pos, h = e.rel.Position, halfHeight(e.rel, e.size)
+        total[e.part] = (total[e.part] or Vector3.zero) + pos
+        num[e.part] = (num[e.part] or 0) + 1
+        top[e.part] = math.max(top[e.part] or -math.huge, pos.Y + h)
+        bottom[e.part] = math.min(bottom[e.part] or math.huge, pos.Y - h)
+        low = math.min(low or math.huge, pos.Y - h)
+    end
+    npc.pivot, npc.mid, npc.low = {}, {}, {}
+    for p, t in pairs(total) do
+        local mid = t / num[p]
+        npc.mid[p], npc.low[p] = mid, bottom[p]
+        local y = mid.Y
+        if p == "R Arm" or p == "L Arm" then
+            y = top[p] - (top[p] - bottom[p]) * 0.25
+        elseif p == "R Leg" or p == "L Leg" then
+            y = top[p]
+        elseif p == "Head" then
+            y = bottom[p]
+        end
+        npc.pivot[p] = Vector3.new(mid.X, y, mid.Z)
+    end
+    -- long hair or low head items must not drag the neck joint down into the body
+    if npc.pivot.Head and top.Torso then
+        local h = npc.pivot.Head
+        npc.pivot.Head = Vector3.new(h.X, math.min(npc.mid.Head.Y, math.max(h.Y, top.Torso)), h.Z)
+    end
+    npc.foot = -(low or -3)
+    npc.home, npc.goal, npc.vy = center, nil, 0
+end
+
+local function track(npc, key, id)
+    local cache = npc.tracks
+    if cache[id] == nil then
+        cache[id] = false
+        task.spawn(function()
+            local anim = Instance.new("Animation")
+            anim.AnimationId = resolve(id)
+            local ok, loaded = pcall(function()
+                return npc.animator:LoadAnimation(anim)
+            end)
+            if ok then
+                loaded.Looped = true
+                cache[id] = loaded
+            end
+        end)
+    end
+    return cache[id] or nil
+end
+
+local function play(npc, id)
+    local nextTrack = track(npc, "anim", id)
+    if nextTrack and npc.current ~= nextTrack then
+        if npc.current then
+            npc.current:Stop(0.2)
+        end
+        nextTrack:Play(0.2)
+        npc.current = nextTrack
+    end
+end
+
+function Core.setAnim(npc, id)
+    npc.custom = tonumber(id)
+end
+
+local mirror
+
+local EMOTE = { wave = 128777973, sit = 178130996 }
+
+local function rootOfPlayer(plr)
+    return plr and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+end
+
+-- picks what to do with a random player; returns spot to go to, emote, head target
+local function visit(npc, pos, k, now)
+    local v = npc.visit
+    if not v then
+        if npc.social == false or now < (npc.nextVisit or (now + 6)) then
+            npc.nextVisit = npc.nextVisit or (now + 6)
+            return
+        end
+        local others = {}
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= me and rootOfPlayer(plr) then
+                table.insert(others, plr)
+            end
+        end
+        if #others == 0 then
+            npc.nextVisit = now + 5
+            return
+        end
+        local modes = { "wave", "sit", "annoy" }
+        v = { plr = others[math.random(#others)], mode = modes[math.random(#modes)], giveUp = now + 25 }
+        npc.visit, npc.goal = v, nil
+    end
+    local target = rootOfPlayer(v.plr)
+    if not target or now > (v.stop or v.giveUp) then
+        npc.visit, npc.nextVisit = nil, now + 8 + math.random() * 10
+        return
+    end
+    local front = Vector3.new(target.CFrame.LookVector.X, 0, target.CFrame.LookVector.Z)
+    front = front.Magnitude > 0.05 and front.Unit or Vector3.new(0, 0, -1)
+    local spot = target.Position + front * (3 + 2 * k)
+    if v.mode == "annoy" then
+        spot = target.Position + Vector3.new(math.cos(now * 2.5), 0, math.sin(now * 2.5)) * (2 + 2 * k)
+    end
+    local gap = Vector3.new(spot.X - pos.X, 0, spot.Z - pos.Z).Magnitude
+    if not v.stop and gap < 2 * k + 1 then
+        v.stop = now + (v.mode == "wave" and 4 or 8)
+    end
+    local head = v.plr.Character:FindFirstChild("Head")
+    local emote
+    if v.stop and v.mode ~= "annoy" then
+        if gap < 3 * k + 2 then
+            spot, emote = nil, EMOTE[v.mode]
+        end
+    elseif v.stop and math.random() < 0.03 then
+        npc.jump = true
+    end
+    return spot, emote, head and head.Position or target.Position, target.Position
+end
+
+function Core.pivot(npc, part)
+    local p = npc.pivot[part]
+    local a = npc.adj and npc.adj[part]
+    if p and a then
+        return p + Vector3.new(a.x or 0, a.y or 0, a.z or 0)
+    end
+    return p
+end
+
+local function turnHead(npc, target, dt)
+    local yaw, pitch = 0, 0
+    if target and npc.pivot.Head then
+        local d = npc.root:PointToObjectSpace(target) - Core.pivot(npc, "Head")
+        yaw = math.clamp(math.atan2(-d.X, -d.Z), -0.55, 0.55)
+        pitch = math.clamp(math.atan2(d.Y, Vector3.new(d.X, 0, d.Z).Magnitude), -0.3, 0.3)
+    end
+    local a = math.min(dt * 8, 1)
+    npc.yaw = (npc.yaw or 0) + (yaw - (npc.yaw or 0)) * a
+    npc.pitch = (npc.pitch or 0) + (pitch - (npc.pitch or 0)) * a
+end
+
+function Core.aimPoint(npc)
+    if not (npc.aim and npc.pivot.Head) then
+        return nil
+    end
+    local aim = npc.aim
+    -- camera facing the NPC's front: keep up/down only instead of twisting the neck
+    if aim:Dot(npc.root.LookVector) < -0.2 then
+        local f = npc.root.LookVector
+        aim = Vector3.new(f.X, aim.Y, f.Z)
+    end
+    return npc.root:PointToWorldSpace(Core.pivot(npc, "Head")) + aim * 20
+end
+
+function Core.update(npc, dt, ignore)
+    if not npc.model or not npc.model.Parent then
+        npc.model, npc.hrp, npc.motors, npc.animator = skeleton()
+        npc.tracks, npc.current = {}, nil
+    end
+    if npc.controlled then
+        mirror(npc)
+    end
+    dt = math.min(dt, 1 / 20)
+    local skip = { npc.model }
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr.Character then
+            table.insert(skip, plr.Character)
+        end
+    end
+    for _, inst in ipairs(ignore) do
+        table.insert(skip, inst)
+    end
+    params.FilterDescendantsInstances = skip
+    local pos, look = npc.root.Position, npc.root.LookVector
+    local dir, speed = nil, 8
+    local emote, lookAt
+    local now = os.clock()
+    local k = math.clamp((npc.foot or 3) / 3, 0.2, 40)
+    if npc.controlled then
+        local v = npc.move or Vector3.zero
+        if npc.fly then
+            pos += v * 60 * dt
+            local a = npc.aim or look
+            local flat = Vector3.new(a.X, 0, a.Z)
+            flat = flat.Magnitude > 0.05 and flat.Unit or Vector3.new(look.X, 0, look.Z).Unit
+            local pitch = math.clamp(math.asin(math.clamp(a.Y, -1, 1)), -1.45, 1.45)
+            npc.root = CFrame.lookAt(pos, pos + flat) * CFrame.Angles(pitch, 0, 0)
+            npc.hrp.CFrame = npc.root
+            npc.vy, npc.jump = 0, false
+            turnHead(npc, nil, dt)
+            play(npc, npc.custom or DEFAULT.idle)
+            return
+        end
+        local step = npc.delta or Vector3.zero
+        npc.delta = Vector3.zero
+        local dist = step.Magnitude
+        local moving = v.Magnitude > 0.1
+        -- tiny physics jitter is ignored, so you no longer spin around while standing
+        if dist > (moving and 0.01 or 0.15) then
+            if npc.noclip or not workspace:Raycast(pos, step.Unit * (dist + k), params) then
+                pos += step
+            end
+            moving = true
+        end
+        if moving and npc.face then
+            local turned = look:Lerp(npc.face, math.min(dt * 12, 1))
+            look = turned.Magnitude > 0.05 and turned.Unit or npc.face
+        end
+    elseif npc.walk and not npc.custom then
+        local spot, face
+        spot, emote, lookAt, face = visit(npc, pos, k, now)
+        local mine = rootOfPlayer(me)
+        local center = mine and mine.Position or npc.home
+        local range = Core.range and Core.range() or 15
+        if npc.visit then
+            if spot then
+                local flat = Vector3.new(spot.X - pos.X, 0, spot.Z - pos.Z)
+                if flat.Magnitude > 0.7 * k then
+                    dir, speed = flat.Unit, 16
+                end
+            end
+            if not dir and face then
+                local flat = Vector3.new(face.X - pos.X, 0, face.Z - pos.Z)
+                look = flat.Magnitude > 0.05 and flat.Unit or look
+            end
+        else
+            local away = Vector3.new(center.X - pos.X, 0, center.Z - pos.Z)
+            if away.Magnitude > range + 4 then
+                dir, speed, npc.goal = away.Unit, 16, nil
+            elseif npc.goal then
+                local flat = Vector3.new(npc.goal.X - pos.X, 0, npc.goal.Z - pos.Z)
+                if flat.Magnitude < 0.7 * k or now > npc.giveUp then
+                    npc.goal, npc.pause = nil, now + 1 + math.random() * 2
+                else
+                    dir = flat.Unit
+                end
+            elseif now > (npc.pause or 0) then
+                local ang, d = math.random() * math.pi * 2, math.sqrt(math.random()) * range
+                npc.goal = center + Vector3.new(math.cos(ang) * d, 0, math.sin(ang) * d)
+                npc.giveUp = now + (npc.goal - pos).Magnitude / 8 + 2
+            end
+        end
+    end
+    if dir then
+        look = look:Lerp(dir, math.min(dt * 12, 1))
+        look = Vector3.new(look.X, 0, look.Z)
+        look = look.Magnitude > 0.05 and look.Unit or dir
+        if workspace:Raycast(pos, dir * 2 * k, params) then
+            npc.goal = nil
+            npc.jump = npc.jump or npc.visit ~= nil
+        else
+            pos += dir * speed * dt
+        end
+    end
+    local hit = workspace:Raycast(pos + Vector3.new(0, 0.5, 0), Vector3.new(0, -500, 0), params)
+    local floor = hit and hit.Position.Y + npc.foot - (emote == EMOTE.sit and 1.5 * k or 0)
+    npc.vy = npc.vy or 0
+    local grounded = floor ~= nil and pos.Y - floor < 0.3 * k and npc.vy <= 0
+    if grounded and npc.jump then
+        npc.vy, grounded = 50, false
+    end
+    npc.jump = false
+    local y = pos.Y
+    if grounded or not floor then
+        npc.vy = 0
+        if floor then
+            y += (floor - y) * math.min(dt * 15, 1)
+        end
+    else
+        npc.vy -= workspace.Gravity * 0.6 * dt
+        y += npc.vy * dt
+        if y <= floor then
+            y, npc.vy = floor, 0
+        end
+    end
+    if npc.controlled and npc.vertical then
+        -- your own fly, climbing and swimming move the NPC up and down
+        y = pos.Y + (npc.rise or 0)
+        if floor and not npc.noclip then
+            y = math.max(y, floor)
+        end
+        npc.vy = 0
+    elseif npc.controlled and floor then
+        -- height comes straight from your real jumps and air moves
+        y = floor + (npc.lift or 0)
+        npc.vy = 0
+    end
+    npc.rise = 0
+    pos = Vector3.new(pos.X, y, pos.Z)
+    local flatLook = Vector3.new(look.X, 0, look.Z)
+    flatLook = flatLook.Magnitude > 0.05 and flatLook or Vector3.new(0, 0, -1)
+    npc.root = CFrame.lookAt(pos, pos + flatLook)
+    npc.hrp.CFrame = npc.root
+    local airborne = floor ~= nil and pos.Y - floor > 0.6 * k
+    if npc.controlled then
+        lookAt = Core.aimPoint(npc)
+    elseif not lookAt then
+        -- look at whoever is close, otherwise glance around
+        local best = 60
+        for _, plr in ipairs(Players:GetPlayers()) do
+            local r = rootOfPlayer(plr)
+            if r and (r.Position - pos).Magnitude < best then
+                best, lookAt = (r.Position - pos).Magnitude, r.Position + Vector3.new(0, 1.5, 0)
+            end
+        end
+        if not lookAt and npc.pivot.Head then
+            local turn = CFrame.Angles(0, math.sin(now * 0.7) * 0.9, 0)
+            lookAt = npc.root:PointToWorldSpace(Core.pivot(npc, "Head")) + turn:VectorToWorldSpace(look) * 10
+        end
+    end
+    turnHead(npc, lookAt, dt)
+    play(npc, npc.custom or emote or (airborne and DEFAULT.jump) or (dir and DEFAULT.walk) or DEFAULT.idle)
+end
+
+-- world position of one item with the current animation frame applied
+function Core.world(npc, part, rel)
+    local pivotHead = part == "Head" and Core.pivot(npc, "Head")
+    if pivotHead then
+        rel = CFrame.new(pivotHead) * CFrame.Angles(0, npc.yaw or 0, 0) * CFrame.Angles(npc.pitch or 0, 0, 0) * CFrame.new(-pivotHead) * rel
+    end
+    local function edit(key)
+        return npc.adj and npc.adj[key]
+    end
+    local function spin(key, pivot)
+        local a = edit(key)
+        if not a then
+            return CFrame.identity
+        end
+        return CFrame.new(pivot) * CFrame.Angles(math.rad(a.rx or 0), math.rad(a.ry or 0), math.rad(a.rz or 0)) * CFrame.new(-pivot)
+    end
+    local function delta(key)
+        local m = npc.motors and npc.motors[key]
+        local pivot = Core.pivot(npc, key)
+        if not m or not pivot then
+            return CFrame.identity
+        end
+        local rot = m.C0.Rotation
+        local move = m.Transform.Position * (math.clamp(npc.foot / 3, 0.2, 40) - 1)
+        local t = m.Transform + move
+        local a = edit(key)
+        if a and a.flip then
+            t = t.Rotation:Inverse() + t.Position
+        end
+        return CFrame.new(pivot) * rot * t * rot:Inverse() * CFrame.new(-pivot) * spin(key, pivot)
+    end
+    if npc.pose then
+        local function copy(key)
+            local p, pivot = npc.pose[key], Core.pivot(npc, key)
+            if not pivot then
+                return CFrame.identity
+            end
+            if not p then
+                return spin(key, pivot)
+            end
+            local a = edit(key)
+            local turn = a and a.flip and p[1]:Inverse() or p[1]
+            return CFrame.new(pivot + p[2] * math.clamp(npc.foot / 3, 0.2, 40)) * turn * CFrame.new(-pivot) * spin(key, pivot)
+        end
+        local cf = copy("Torso")
+        if part ~= "Torso" then
+            cf *= copy(part)
+        end
+        return npc.root * cf * rel
+    end
+    local whole = delta("Torso")
+    if part ~= "Torso" then
+        whole *= delta(part)
+    end
+    return npc.root * whole * rel
+end
+
+-- the NPC copies my real body, so emotes, custom anims and fly all carry over
+local LIMBS = {
+    Head = { "Head", "Head", Vector3.new(0, 1.5, 0), Vector3.new(0, 1, 0) },
+    ["R Arm"] = { "Right Arm", "RightUpperArm", Vector3.new(1.5, 0, 0), Vector3.new(1, 0.5, 0) },
+    ["L Arm"] = { "Left Arm", "LeftUpperArm", Vector3.new(-1.5, 0, 0), Vector3.new(-1, 0.5, 0) },
+    ["R Leg"] = { "Right Leg", "RightUpperLeg", Vector3.new(0.5, -2, 0), Vector3.new(0.5, -1, 0) },
+    ["L Leg"] = { "Left Leg", "LeftUpperLeg", Vector3.new(-0.5, -2, 0), Vector3.new(-0.5, -1, 0) },
+}
+
+local MOVES = { idle = true, walk = true, run = true, jump = true, fall = true, climb = true, sit = true, toolnone = true, swim = true, swimidle = true }
+-- true while you play an emote or any animation that is not normal movement
+local function customAnim(char, hum)
+    local animate = char:FindFirstChild("Animate")
+    if not animate or animate.Disabled then
+        return true
+    end
+    local normal = {}
+    for _, group in ipairs(animate:GetChildren()) do
+        if MOVES[group.Name] then
+            for _, a in ipairs(group:GetChildren()) do
+                if a:IsA("Animation") then
+                    normal[a.AnimationId] = true
+                end
+            end
+        end
+    end
+    for _, t in ipairs(hum:GetPlayingAnimationTracks()) do
+        if t.Animation and not normal[t.Animation.AnimationId] and t.WeightCurrent > 0.1 then
+            return true
+        end
+    end
+    return false
+end
+
+function mirror(npc)
+    local char = me.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    local r6 = hum and hum.RigType == Enum.HumanoidRigType.R6
+    local torso = char and char:FindFirstChild(r6 and "Torso" or "UpperTorso")
+    if not (hrp and torso) then
+        return
+    end
+    -- measured from a level frame, so a tilted body (your own fly) tilts the NPC too
+    local right = Vector3.new(hrp.CFrame.RightVector.X, 0, hrp.CFrame.RightVector.Z)
+    local base = right.Magnitude > 0.05 and CFrame.lookAt(hrp.Position, hrp.Position + Vector3.yAxis:Cross(right)) or hrp.CFrame
+    local whole = base:ToObjectSpace(torso.CFrame)
+    -- copy walk, jump and ability anims too; only a picked NPC anim overrides it
+    if npc.custom and not customAnim(char, hum) then
+        npc.pose = nil
+        return
+    end
+    npc.restTorso = npc.restTorso or (r6 and Vector3.zero or whole.Position)
+    local pose = { Torso = { whole.Rotation, whole.Position - npc.restTorso } }
+    for part, info in pairs(LIMBS) do
+        local limb = char:FindFirstChild(r6 and info[1] or info[2])
+        if limb then
+            local rel = torso.CFrame:ToObjectSpace(limb.CFrame)
+            if r6 then
+                local d = rel * CFrame.new(-info[3])
+                pose[part] = { d.Rotation, d * info[4] - info[4] }
+            else
+                pose[part] = { rel.Rotation, Vector3.zero }
+            end
+        end
+    end
+    npc.pose = pose
+end
+
+-- world CFrame of the NPC's right hand, following its animation
+function Core.hand(npc)
+    local p = npc.pivot and Core.pivot(npc, "R Arm")
+    if not (p and npc.root) then
+        return nil
+    end
+    return Core.world(npc, "R Arm", CFrame.new(p.X, npc.low["R Arm"], p.Z))
+end
+
+function Core.control(npc, on)
+    if Core.stopControl then
+        Core.stopControl()
+    end
+    if not on then
+        return
+    end
+    local camera = workspace.CurrentCamera
+    local body = me.Character and me.Character:FindFirstChild("HumanoidRootPart")
+    local controls
+    pcall(function()
+        controls = require(me.PlayerScripts:WaitForChild("PlayerModule", 3)):GetControls()
+    end)
+    -- your body walks and jumps for real, then snaps back to its spot every frame
+    npc.controlled, npc.restTorso, npc.goal, npc.visit = true, nil, nil, nil
+    npc.delta, npc.lift, npc.rise = Vector3.zero, 0, 0
+    local home, homeChar
+    local grips = {}
+    local moveConn = RunService.Heartbeat:Connect(function()
+        local char = me.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if not root then
+            return
+        end
+        if homeChar ~= char then
+            homeChar, home, body = char, root.Position, root
+        end
+        if npc.fly then
+            root.Anchored = true
+            npc.delta, npc.lift = Vector3.zero, 0
+            return
+        end
+        root.Anchored = false
+        local offset = root.Position - home
+        npc.delta += Vector3.new(offset.X, 0, offset.Z)
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        local grounded = hum and hum.FloorMaterial ~= Enum.Material.Air
+        npc.lift = grounded and 0 or math.max(offset.Y, 0)
+        local f = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+        npc.face = f.Magnitude > 0.05 and f.Unit or npc.face
+        local state = hum and hum:GetState()
+        npc.vertical = hum ~= nil and not hum.Sit and (hum.PlatformStand
+            or state == Enum.HumanoidStateType.Climbing
+            or state == Enum.HumanoidStateType.Swimming)
+        -- moving the CFrame keeps velocity, so walk and jump states keep playing
+        if npc.vertical then
+            npc.rise = (npc.rise or 0) + offset.Y
+            root.CFrame = root.CFrame - offset
+        else
+            root.CFrame = root.CFrame - Vector3.new(offset.X, 0, offset.Z)
+        end
+    end)
+    RunService:BindToRenderStep("DuaKNoControl", Enum.RenderPriority.Camera.Value - 1, function()
+        local v = controls and controls:GetMoveVector() or Vector3.zero
+        local flatLook = Vector3.new(camera.CFrame.LookVector.X, 0, camera.CFrame.LookVector.Z)
+        flatLook = flatLook.Magnitude > 0.01 and flatLook.Unit or Vector3.new(0, 0, -1)
+        local base = npc.fly and camera.CFrame.Rotation or CFrame.lookAt(Vector3.zero, flatLook)
+        npc.move = base:VectorToWorldSpace(v)
+        npc.aim = camera.CFrame.LookVector
+        -- real gear tools are drawn in the NPC's hand
+        local char = me.Character
+        local tool = char and char:FindFirstChildOfClass("Tool")
+        local handle = tool and tool:FindFirstChild("Handle")
+        local arm = char and (char:FindFirstChild("Right Arm") or char:FindFirstChild("RightHand"))
+        local grip = arm and arm:FindFirstChild("RightGrip")
+        local hand = handle and Core.hand(npc)
+        if grip and hand and grip.Part1 == handle then
+            if not grips[grip] then
+                grips[grip] = grip.C0
+            end
+            grip.C0 = arm.CFrame:ToObjectSpace(hand * grips[grip])
+        end
+        if npc.hrp then
+            camera.CameraSubject = npc.hrp
+        end
+    end)
+    Core.stopControl = function()
+        Core.stopControl = nil
+        moveConn:Disconnect()
+        for grip, c0 in pairs(grips) do
+            grip.C0 = c0
+        end
+        RunService:UnbindFromRenderStep("DuaKNoControl")
+        if body then
+            body.Anchored = false
+        end
+        local hum = me.Character and me.Character:FindFirstChildOfClass("Humanoid")
+        if hum then
+            camera.CameraSubject = hum
+        end
+        npc.controlled, npc.pose, npc.move, npc.fly, npc.aim = false, nil, nil, false, nil
+        npc.vertical = false
+        npc.home, npc.vy = npc.root.Position, 0
+    end
+end
+
+function Core.destroy(npc)
+    if npc.controlled and Core.stopControl then
+        Core.stopControl()
+    end
+    if npc.model then
+        npc.model:Destroy()
+        npc.model = nil
+    end
+end
+
+function Core.key(handle)
+    if handle:IsA("MeshPart") then
+        return handle.MeshId .. "|" .. handle.TextureID
+    end
+    local mesh = handle:FindFirstChildOfClass("SpecialMesh")
+    return mesh and (mesh.MeshId .. "|" .. mesh.TextureId) or ""
+end
+
+return Core
+end)()
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local me = Players.LocalPlayer
+local data = game:GetService("HttpService"):JSONDecode(DATA)
+local genv = getgenv and getgenv() or _G
+if genv.DuaKNoNPCStop then
+    pcall(genv.DuaKNoNPCStop)
+end
+local setHidden = sethiddenproperty or set_hidden_property
+local conns, hats, npcs = {}, {}, {}
+Core.range = function()
+    return data.range or 15
+end
+local char = me.Character or me.CharacterAdded:Wait()
+local myRoot = char:WaitForChild("HumanoidRootPart")
+local remote = game:GetService("ReplicatedStorage"):WaitForChild("01_server", 10)
+if not remote then
+    warn("This game has no 01_server remote")
+    return
+end
+
+local wanted = {}
+for n, info in ipairs(data.npcs) do
+    for _, item in ipairs(info.items) do
+        item.npc = n
+        table.insert(wanted, item)
+    end
+end
+
+local function claim(acc)
+    if not acc:IsA("Accessory") or acc:GetAttribute("Orbit") then
+        return
+    end
+    local handle = acc:WaitForChild("Handle", 5)
+    if not handle then
+        return
+    end
+    local key = Core.key(handle)
+    for _, item in ipairs(wanted) do
+        if not item.handle and item.key == key then
+            item.handle = handle
+            acc:SetAttribute("Orbit", true)
+            if setHidden then
+                pcall(setHidden, acc, "BackendAccoutrementState", 0)
+            end
+            handle.CanCollide, handle.CanTouch, handle.CanQuery, handle.Massless = false, false, false, true
+            local function strip()
+                for _, j in ipairs(handle:GetChildren()) do
+                    if j:IsA("JointInstance") or j:IsA("WeldConstraint") then
+                        j:Destroy()
+                    end
+                end
+            end
+            strip()
+            table.insert(conns, handle.ChildAdded:Connect(function()
+                task.defer(strip)
+            end))
+            table.insert(hats, handle)
+            return
+        end
+    end
+end
+
+local catcher = char.ChildAdded:Connect(claim)
+table.insert(conns, catcher)
+for round = 1, 5 do
+    local ids = {}
+    for _, item in ipairs(wanted) do
+        if not item.handle then
+            table.insert(ids, string.format("%.0f", item.id))
+        end
+    end
+    if #ids == 0 then
+        break
+    end
+    for i = 1, #ids, 8 do
+        local command = "-gh " .. table.concat(ids, ",", i, math.min(i + 7, #ids))
+        task.spawn(pcall, function()
+            if remote:IsA("RemoteFunction") then
+                remote:InvokeServer("cmd", command)
+            else
+                remote:FireServer("cmd", command)
+            end
+        end)
+        task.wait(0.25)
+    end
+    local stop = os.clock() + 2.5
+    repeat
+        task.wait(0.1)
+        local left = 0
+        for _, item in ipairs(wanted) do
+            if not item.handle then
+                left += 1
+            end
+        end
+    until left == 0 or os.clock() > stop
+end
+catcher:Disconnect()
+
+local missing = {}
+for _, item in ipairs(wanted) do
+    if not item.handle then
+        table.insert(missing, string.format("%.0f", item.id))
+    end
+end
+if #missing > 0 then
+    warn("The game did not give these IDs (hat limit or blocked): " .. table.concat(missing, ", "))
+end
+
+local base = CFrame.lookAt(myRoot.Position, myRoot.Position + Vector3.new(myRoot.CFrame.LookVector.X, 0, myRoot.CFrame.LookVector.Z))
+for n, info in ipairs(data.npcs) do
+    local list = {}
+    local spawnAt = base * CFrame.new((n - 1) * 6, 0, -8) * CFrame.Angles(0, math.pi, 0)
+    for _, item in ipairs(info.items) do
+        if item.handle then
+            table.insert(list, { part = item.part, cf = spawnAt * CFrame.new(unpack(item.rel)), size = item.handle.Size, handle = item.handle })
+        end
+    end
+    if #list > 0 then
+        local npc = { walk = true, adj = info.adj }
+        Core.capture(npc, list)
+        npc.list = list
+        table.insert(npcs, npc)
+    end
+end
+
+table.insert(conns, RunService.PreSimulation:Connect(function(dt)
+    if setHidden then
+        pcall(setHidden, me, "SimulationRadius", 1e9)
+    end
+    for _, npc in ipairs(npcs) do
+        Core.update(npc, dt, hats)
+        for _, e in ipairs(npc.list) do
+            e.world = Core.world(npc, e.part, e.rel)
+        end
+    end
+end))
+for _, signal in ipairs({ RunService.PreSimulation, RunService.Heartbeat }) do
+    table.insert(conns, signal:Connect(function()
+        for _, npc in ipairs(npcs) do
+            for _, e in ipairs(npc.list) do
+                if e.world and e.handle.Parent then
+                    e.handle.CFrame = e.world
+                    e.handle.AssemblyLinearVelocity = Vector3.new(0, 30, 0)
+                    e.handle.AssemblyAngularVelocity = Vector3.zero
+                end
+            end
+        end
+    end))
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "DuaKNoNPC"
+gui.ResetOnSpawn = false
+gui.Parent = gethui and gethui() or me:WaitForChild("PlayerGui")
+local function button(text, x)
+    local b = Instance.new("TextButton")
+    b.Size, b.Position = UDim2.fromOffset(110, 34), UDim2.new(0.5, x, 0, 8)
+    b.BackgroundColor3, b.TextColor3 = Color3.fromRGB(30, 30, 30), Color3.new(1, 1, 1)
+    b.Font, b.TextSize, b.Text = Enum.Font.GothamBold, 13, text
+    b.Parent = gui
+    return b
+end
+local control, remove = button("Become", -115), button("Remove NPC", 5)
+control.Activated:Connect(function()
+    for _, npc in ipairs(npcs) do
+        if npc.controlled then
+            Core.control(npc, false)
+            control.Text = "Become"
+            return
+        end
+    end
+    local root = me.Character and me.Character:FindFirstChild("HumanoidRootPart")
+    local best, dist = nil, math.huge
+    for _, npc in ipairs(npcs) do
+        local d = root and (npc.root.Position - root.Position).Magnitude or 0
+        if d < dist then
+            best, dist = npc, d
+        end
+    end
+    if best then
+        Core.control(best, true)
+        control.Text = "Release"
+    end
+end)
+
+local function active()
+    for _, npc in ipairs(npcs) do
+        if npc.controlled then
+            return npc
+        end
+    end
+end
+local function toggle(name, key, x)
+    local b = button(name .. ": OFF", x)
+    b.Position = UDim2.new(0.5, x, 0, 46)
+    b.Activated:Connect(function()
+        local npc = active()
+        if npc then
+            npc[key] = not npc[key]
+        end
+    end)
+    table.insert(conns, RunService.Heartbeat:Connect(function()
+        local npc = active()
+        b.Text = name .. (npc and npc[key] and ": ON" or ": OFF")
+    end))
+end
+toggle("Fly", "fly", -115)
+toggle("Noclip", "noclip", 5)
+
+local clipped = false
+table.insert(conns, RunService.Stepped:Connect(function()
+    local npc, current = active(), me.Character
+    for _, n in ipairs(npcs) do
+        if not n.controlled then
+            n.noclip = false
+        end
+    end
+    if not current then
+        return
+    end
+    if npc and npc.noclip then
+        clipped = true
+        for _, p in ipairs(current:GetDescendants()) do
+            if p:IsA("BasePart") then
+                p.CanCollide = false
+            end
+        end
+    elseif clipped then
+        clipped = false
+        for _, name in ipairs({ "HumanoidRootPart", "Torso", "UpperTorso", "Head" }) do
+            local p = current:FindFirstChild(name)
+            if p then
+                p.CanCollide = true
+            end
+        end
+    end
+end))
+
+genv.DuaKNoNPCStop = function()
+    for _, npc in ipairs(npcs) do
+        Core.destroy(npc)
+    end
+    for _, c in ipairs(conns) do
+        c:Disconnect()
+    end
+    gui:Destroy()
+    for _, handle in ipairs(hats) do
+        local acc = handle.Parent
+        if acc then
+            handle.CFrame = CFrame.new(handle.Position.X, workspace.FallenPartsDestroyHeight - 50, handle.Position.Z)
+            task.delay(1, acc.Destroy, acc)
+        end
+    end
+    genv.DuaKNoNPCStop = nil
+end
+remove.Activated:Connect(genv.DuaKNoNPCStop)
+table.insert(conns, me.CharacterAdded:Connect(genv.DuaKNoNPCStop))
